@@ -1,0 +1,720 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Pixel Bounce</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap');
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    background: #07071a;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    min-height: 100vh;
+    font-family: 'Press Start 2P', monospace;
+    overflow: hidden;
+  }
+  #title {
+    color: #e8c840;
+    font-size: 22px;
+    letter-spacing: 4px;
+    margin-bottom: 14px;
+    text-shadow: 0 0 16px #e8c84088, 3px 3px 0 #8a6000;
+    animation: titlePulse 2s ease-in-out infinite;
+  }
+  @keyframes titlePulse {
+    0%,100% { text-shadow: 0 0 16px #e8c84088, 3px 3px 0 #8a6000; }
+    50% { text-shadow: 0 0 32px #e8c840cc, 3px 3px 0 #8a6000; }
+  }
+  #hud {
+    display: flex;
+    gap: 32px;
+    margin-bottom: 10px;
+    font-size: 10px;
+    color: #aaaaaa;
+  }
+  #hud .val { color: #e8c840; font-size: 13px; display: block; margin-top: 4px; }
+  #hud .item { text-align: center; }
+  #gameCanvas {
+    border: 3px solid #333;
+    box-shadow: 0 0 40px #00000099, 0 0 0 1px #555;
+    image-rendering: pixelated;
+    display: block;
+  }
+  #controls {
+    margin-top: 10px;
+    font-size: 7px;
+    color: #555;
+    letter-spacing: 1px;
+    text-align: center;
+    line-height: 2;
+  }
+  #controls span { color: #e8c840; }
+</style>
+</head>
+<body>
+
+<div id="title">PIXEL BOUNCE</div>
+<div id="hud">
+  <div class="item">SCORE<span class="val" id="scoreVal">0</span></div>
+  <div class="item">LIVES<span class="val" id="livesVal">♥♥♥</span></div>
+  <div class="item">LEVEL<span class="val" id="levelVal">1</span></div>
+  <div class="item">BEST<span class="val" id="bestVal">0</span></div>
+</div>
+<canvas id="gameCanvas" width="540" height="380"></canvas>
+<div id="controls">
+  <span>← → / A D</span> MOVE &nbsp;|&nbsp; <span>SPACE / W / ↑</span> JUMP (DOUBLE JUMP!) &nbsp;|&nbsp; COLLECT ALL GEMS TO ADVANCE
+</div>
+
+<script>
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d');
+const W = canvas.width, H = canvas.height;
+const TILE = 16;
+
+let state = 'start'; // start | playing | levelup | gameover
+let score = 0, lives = 3, level = 1, bestScore = 0;
+let frameCount = 0;
+let levelUpTimer = 0;
+let particles = [], bgStars = [], floatingTexts = [];
+
+const player = {
+  x:80, y:200, w:14, h:18,
+  vx:0, vy:0,
+  onGround:false, facing:1,
+  jumpCount:0, frame:0, frameTimer:0,
+  invincible:0, blinkTimer:0,
+  trail:[]
+};
+
+let platforms=[], gems=[], spikes=[], movingPlatforms=[];
+
+// ---- LEVEL CONFIGS ----
+const LEVELS = [
+  {
+    plats:[
+      {x:60,y:300,w:80},{x:200,y:260,w:70},{x:330,y:220,w:80},
+      {x:150,y:175,w:60},{x:310,y:145,w:70},{x:50,y:195,w:60},{x:410,y:290,w:80}
+    ],
+    moving:[],
+    spikes:[]
+  },
+  {
+    plats:[
+      {x:40,y:310,w:60},{x:140,y:270,w:50},{x:260,y:230,w:60},
+      {x:370,y:185,w:60},{x:200,y:150,w:55},{x:80,y:205,w:50},{x:320,y:255,w:50},{x:450,y:310,w:60}
+    ],
+    moving:[{x:150,y:140,w:60,range:100,speed:1.2}],
+    spikes:[1,3]
+  },
+  {
+    plats:[
+      {x:30,y:320,w:55},{x:120,y:275,w:45},{x:240,y:235,w:50},
+      {x:360,y:195,w:50},{x:180,y:160,w:50},{x:70,y:210,w:45},
+      {x:290,y:270,w:50},{x:430,y:145,w:55},{x:130,y:130,w:50}
+    ],
+    moving:[{x:200,y:100,w:55,range:120,speed:1.5},{x:350,y:130,w:50,range:80,speed:2}],
+    spikes:[1,2,4,6]
+  },
+  {
+    plats:[
+      {x:20,y:330,w:50},{x:110,y:285,w:40},{x:220,y:245,w:45},
+      {x:340,y:200,w:45},{x:460,y:155,w:45},{x:100,y:165,w:45},
+      {x:230,y:130,w:45},{x:370,y:110,w:50},{x:60,y:250,w:40}
+    ],
+    moving:[
+      {x:180,y:90,w:50,range:130,speed:2},{x:310,y:75,w:45,range:90,speed:2.5},
+      {x:400,y:230,w:50,range:80,speed:1.8}
+    ],
+    spikes:[1,3,5,7]
+  },
+  {
+    plats:[
+      {x:10,y:340,w:45},{x:100,y:295,w:38},{x:200,y:255,w:40},
+      {x:310,y:210,w:40},{x:430,y:165,w:40},{x:80,y:175,w:40},
+      {x:200,y:140,w:40},{x:340,y:120,w:45},{x:460,y:95,w:40},{x:50,y:120,w:40}
+    ],
+    moving:[
+      {x:160,y:80,w:45,range:140,speed:2.2},{x:290,y:65,w:40,range:100,speed:3},
+      {x:380,y:200,w:45,range:90,speed:2},{x:120,y:240,w:40,range:70,speed:2.5}
+    ],
+    spikes:[1,2,4,6,8]
+  }
+];
+
+function makeBgStars() {
+  bgStars = [];
+  for (let i=0;i<80;i++) {
+    bgStars.push({x:Math.random()*W, y:Math.random()*H*0.85, r:Math.random()<0.15?2:1, t:Math.random()*100, speed:0.05+Math.random()*0.1});
+  }
+}
+
+function buildLevel(lv) {
+  platforms=[]; gems=[]; spikes=[]; movingPlatforms=[];
+  platforms.push({x:0,y:H-TILE,w:W,h:TILE,type:'ground'});
+
+  const cfg = LEVELS[Math.min(lv-1, LEVELS.length-1)];
+
+  cfg.plats.forEach(p => platforms.push({x:p.x,y:p.y,w:p.w,h:TILE,type:'platform'}));
+
+  cfg.moving.forEach(m => {
+    movingPlatforms.push({x:m.x,y:m.y,w:m.w,h:TILE,type:'moving',ox:m.x,range:m.range,speed:m.speed,dir:1});
+  });
+
+  const allPlats = [...platforms.slice(1), ...movingPlatforms];
+  allPlats.forEach((p,i) => {
+    const gemCount = Math.random()<0.4 ? 2 : 1;
+    for (let g=0;g<gemCount;g++) {
+      const gx = p.x + (g===0 ? p.w*0.3 : p.w*0.65) - 6;
+      gems.push({x:gx, y:p.y-22, w:12, h:12, collected:false,
+        color:['#e84040','#40c8e8','#e8a840','#c840e8','#40e860'][Math.floor(Math.random()*5)],
+        t:Math.random()*100, points:10+lv*5, platRef:p
+      });
+    }
+  });
+
+  cfg.spikes.forEach(idx => {
+    const p = platforms[idx+1];
+    if (p) {
+      for (let s=4;s<p.w-4;s+=9) {
+        spikes.push({x:p.x+s,y:p.y-8,w:8,h:8});
+      }
+    }
+  });
+}
+
+function resetPlayer() {
+  player.x=80; player.y=200;
+  player.vx=0; player.vy=0;
+  player.onGround=false; player.jumpCount=0;
+  player.invincible=90; player.trail=[];
+}
+
+function spawnParticles(x,y,color,n=8,speed=3) {
+  for (let i=0;i<n;i++) {
+    const a=(Math.PI*2/n)*i+Math.random()*0.5;
+    particles.push({x,y,vx:Math.cos(a)*speed*(0.5+Math.random()),vy:Math.sin(a)*speed*(0.5+Math.random()),life:35,maxLife:35,color,size:3});
+  }
+}
+
+function spawnFloatingText(x,y,text,color='#e8c840') {
+  floatingTexts.push({x,y,text,color,life:60,maxLife:60,vy:-1.2});
+}
+
+const keys={};
+document.addEventListener('keydown',e=>{
+  keys[e.code]=true;
+  if(['Space','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.code)) e.preventDefault();
+});
+document.addEventListener('keyup',e=>{ keys[e.code]=false; });
+
+function rectOverlap(a,b) {
+  return a.x<b.x+b.w && a.x+a.w>b.x && a.y<b.y+b.h && a.y+a.h>b.y;
+}
+
+function getAllPlatforms() {
+  return [...platforms, ...movingPlatforms];
+}
+
+function update() {
+  if (state==='levelup') {
+    levelUpTimer--;
+    if (levelUpTimer<=0) state='playing';
+    updateParticles();
+    return;
+  }
+  if (state!=='playing') return;
+  frameCount++;
+
+  // Update moving platforms
+  movingPlatforms.forEach(m => {
+    m.x += m.speed * m.dir;
+    if (m.x > m.ox+m.range || m.x < m.ox) { m.dir *= -1; }
+    // carry player
+    if (player.onGround) {
+      const prev = m.x - m.speed*m.dir;
+      if (rectOverlap(player,{x:prev,y:m.y,w:m.w,h:m.h}) || rectOverlap(player,m)) {
+        player.x += m.speed*m.dir;
+      }
+    }
+  });
+
+  const speed = 2.8 + level*0.25;
+
+  if (keys['ArrowLeft']||keys['KeyA']) { player.vx=-speed; player.facing=-1; }
+  else if (keys['ArrowRight']||keys['KeyD']) { player.vx=speed; player.facing=1; }
+  else player.vx*=0.72;
+
+  if ((keys['Space']||keys['ArrowUp']||keys['KeyW'])) {
+    if (player.onGround) {
+      player.vy=-10;
+      player.jumpCount=1;
+      player.onGround=false;
+      spawnParticles(player.x+player.w/2, player.y+player.h,'#ffffff',6,2.5);
+    } else if (player.jumpCount<2 && !keys._prevJump) {
+      player.vy=-8.5;
+      player.jumpCount++;
+      spawnParticles(player.x+player.w/2, player.y+player.h,'#8888ff',6,2.5);
+    }
+    keys._prevJump=true;
+  } else { keys._prevJump=false; }
+
+  player.vy = Math.min(player.vy+0.45, 15);
+  player.x+=player.vx;
+  player.y+=player.vy;
+
+  if (player.x<0) player.x=0;
+  if (player.x+player.w>W) player.x=W-player.w;
+
+  // Trail
+  player.trail.unshift({x:player.x+player.w/2,y:player.y+player.h/2});
+  if (player.trail.length>8) player.trail.pop();
+
+  player.onGround=false;
+  getAllPlatforms().forEach(p => {
+    if (!rectOverlap(player,p)) return;
+    const ox=Math.min(player.x+player.w,p.x+p.w)-Math.max(player.x,p.x);
+    const oy=Math.min(player.y+player.h,p.y+p.h)-Math.max(player.y,p.y);
+    if (oy<ox) {
+      if (player.vy>0 && player.y+player.h-player.vy<=p.y+3) {
+        player.y=p.y-player.h; player.vy=0; player.onGround=true; player.jumpCount=0;
+      } else if (player.vy<0) { player.y=p.y+p.h; player.vy=0; }
+    } else {
+      if (player.x+player.w/2<p.x+p.w/2) player.x=p.x-player.w;
+      else player.x=p.x+p.w;
+      player.vx=0;
+    }
+  });
+
+  if (player.y>H+60) { loseLife(); return; }
+
+  if (player.invincible>0) player.invincible--;
+
+  if (player.invincible===0) {
+    spikes.forEach(s=>{
+      if (rectOverlap(player,{x:s.x+2,y:s.y+4,w:s.w-4,h:s.h-4})) {
+        spawnParticles(player.x+player.w/2, player.y,'#ff4444',14,3.5);
+        loseLife();
+      }
+    });
+  }
+
+  let allCollected=true;
+  gems.forEach(g=>{
+    if (!g.collected) {
+      allCollected=false;
+      g.t+=0.04;
+      // sync moving gem
+      if (g.platRef && g.platRef.type==='moving') {
+        g.x = g.platRef.x + (g.platRef.w*0.3)-6;
+      }
+      if (rectOverlap(player,{x:g.x,y:g.y+Math.sin(g.t)*3,w:g.w,h:g.h})) {
+        g.collected=true;
+        score+=g.points;
+        if (score>bestScore) bestScore=score;
+        spawnParticles(g.x+6,g.y+6,g.color,12,3.5);
+        spawnFloatingText(g.x+6,g.y,'+'+g.points,g.color);
+        updateHUD();
+      }
+    }
+  });
+
+  if (allCollected && gems.length>0) {
+    score+=100+(level*25);
+    if (score>bestScore) bestScore=score;
+    level++;
+    spawnParticles(W/2,H/2,'#e8c840',30,5);
+    spawnParticles(W/2,H/2,'#40c8e8',20,4);
+    updateHUD();
+    buildLevel(level);
+    resetPlayer();
+    state='levelup';
+    levelUpTimer=120;
+  }
+
+  updateParticles();
+  floatingTexts.forEach(f=>{ f.y+=f.vy; f.life--; });
+  floatingTexts=floatingTexts.filter(f=>f.life>0);
+
+  player.frameTimer++;
+  if (player.frameTimer>5) { player.frame=(player.frame+1)%4; player.frameTimer=0; }
+}
+
+function loseLife() {
+  lives--;
+  updateHUD();
+  if (lives<=0) { state='gameover'; return; }
+  resetPlayer();
+}
+
+function updateParticles() {
+  particles=particles.filter(p=>p.life>0);
+  particles.forEach(p=>{
+    p.x+=p.vx; p.y+=p.vy;
+    p.vy+=0.12;
+    p.life--;
+  });
+}
+
+// ---- DRAW ----
+function drawBg() {
+  const grad=ctx.createLinearGradient(0,0,0,H);
+  grad.addColorStop(0,'#06061a');
+  grad.addColorStop(0.6,'#0c1208');
+  grad.addColorStop(1,'#0a1505');
+  ctx.fillStyle=grad;
+  ctx.fillRect(0,0,W,H);
+
+  bgStars.forEach(s=>{
+    s.t+=s.speed;
+    const tw=Math.sin(s.t)*0.35;
+    ctx.fillStyle=`rgba(255,255,255,${0.35+tw})`;
+    ctx.fillRect(s.x,s.y,s.r,s.r);
+  });
+
+  // Distant mountains silhouette
+  ctx.fillStyle='#0d1a0d';
+  ctx.beginPath();
+  ctx.moveTo(0,H*0.72);
+  [0,60,110,180,240,300,360,420,480,540].forEach((x,i)=>{
+    ctx.lineTo(x, H*0.72 - [0,30,15,45,20,35,10,40,25,0][i]);
+  });
+  ctx.lineTo(W,H); ctx.lineTo(0,H); ctx.closePath(); ctx.fill();
+}
+
+function drawPlatform(p) {
+  if (p.type==='ground') {
+    ctx.fillStyle='#112211';
+    ctx.fillRect(p.x,p.y,p.w,p.h);
+    ctx.fillStyle='#2a5c2a';
+    ctx.fillRect(p.x,p.y,p.w,5);
+    for (let x=p.x;x<p.x+p.w;x+=18) {
+      ctx.fillStyle='#3a7a3a';
+      ctx.fillRect(x,p.y+1,8,2);
+      ctx.fillStyle='#1a4a1a';
+      ctx.fillRect(x+10,p.y+2,6,2);
+    }
+  } else if (p.type==='moving') {
+    ctx.fillStyle='#1a2a4a';
+    ctx.fillRect(p.x,p.y+4,p.w,p.h-4);
+    ctx.fillStyle='#3a6ab8';
+    ctx.fillRect(p.x,p.y,p.w,5);
+    ctx.fillStyle='#6090e0';
+    ctx.fillRect(p.x+2,p.y+1,p.w-4,2);
+    // glow edge
+    ctx.strokeStyle='#4080ff44';
+    ctx.lineWidth=1;
+    ctx.strokeRect(p.x,p.y,p.w,p.h);
+    // arrow indicators
+    ctx.fillStyle='#80b0ff';
+    ctx.fillRect(p.x+p.w/2-4,p.y+6,3,3);
+    ctx.fillRect(p.x+p.w/2+2,p.y+6,3,3);
+  } else {
+    ctx.fillStyle='#3a2a1a';
+    ctx.fillRect(p.x,p.y+4,p.w,p.h-4);
+    ctx.fillStyle='#6a5a3a';
+    ctx.fillRect(p.x,p.y,p.w,5);
+    ctx.fillStyle='#8a7a5a';
+    ctx.fillRect(p.x+2,p.y+1,p.w-4,2);
+    for (let x=p.x;x<p.x+p.w;x+=10) {
+      ctx.fillStyle='#2a1a0a';
+      ctx.fillRect(x,p.y+5,2,p.h-6);
+    }
+  }
+}
+
+function drawGem(g) {
+  if (g.collected) return;
+  const bob=Math.sin(g.t)*3;
+  const gx=Math.floor(g.x), gy=Math.floor(g.y+bob);
+  const spin=Math.abs(Math.sin(g.t*0.5));
+  // Shadow
+  ctx.fillStyle='rgba(0,0,0,0.4)';
+  ctx.fillRect(gx+2,gy+g.h+2,g.w-4,3);
+  // Gem body
+  ctx.fillStyle=g.color;
+  ctx.fillRect(gx+3,gy,g.w-6,g.h);
+  ctx.fillRect(gx,gy+3,g.w,g.h-6);
+  ctx.fillRect(gx+1,gy+1,g.w-2,g.h-2);
+  // Shine
+  ctx.fillStyle='rgba(255,255,255,0.7)';
+  ctx.fillRect(gx+3,gy+2,3,2);
+  ctx.fillRect(gx+3,gy+2,2,3);
+  // Inner
+  ctx.fillStyle='rgba(255,255,255,0.15)';
+  ctx.fillRect(gx+4,gy+4,g.w-8,g.h-8);
+}
+
+function drawSpike(s) {
+  ctx.fillStyle='#c03030';
+  ctx.beginPath();
+  ctx.moveTo(s.x+s.w/2,s.y);
+  ctx.lineTo(s.x,s.y+s.h);
+  ctx.lineTo(s.x+s.w,s.y+s.h);
+  ctx.closePath(); ctx.fill();
+  ctx.fillStyle='#ff6060';
+  ctx.beginPath();
+  ctx.moveTo(s.x+s.w/2,s.y+2);
+  ctx.lineTo(s.x+2,s.y+s.h);
+  ctx.lineTo(s.x+s.w/2,s.y+s.h-2);
+  ctx.closePath(); ctx.fill();
+}
+
+function drawPlayer() {
+  const blink = player.invincible>0 && Math.floor(player.invincible/5)%2===1;
+  if (blink) return;
+
+  // Trail
+  player.trail.forEach((t,i)=>{
+    const a=(player.trail.length-i)/player.trail.length;
+    ctx.globalAlpha=a*0.2;
+    ctx.fillStyle='#e8c840';
+    ctx.fillRect(Math.floor(t.x-3),Math.floor(t.y-4),6,8);
+  });
+  ctx.globalAlpha=1;
+
+  const px=Math.floor(player.x), py=Math.floor(player.y);
+  const w=player.w, h=player.h;
+
+  // Shadow
+  ctx.fillStyle='rgba(0,0,0,0.4)';
+  ctx.fillRect(px+2,py+h+2,w-4,4);
+
+  // Body
+  ctx.fillStyle='#e8c840';
+  ctx.fillRect(px,py,w,h);
+  // Bottom shading
+  ctx.fillStyle='#b89420';
+  ctx.fillRect(px+1,py+h-5,w-2,5);
+  // Head highlight
+  ctx.fillStyle='#f8e060';
+  ctx.fillRect(px+1,py,w-2,4);
+
+  // Eye
+  const eyeX = player.facing>0 ? px+w-5 : px+2;
+  ctx.fillStyle='#0a0a0a';
+  ctx.fillRect(eyeX,py+5,3,3);
+  ctx.fillStyle='#ffffff';
+  ctx.fillRect(eyeX+(player.facing>0?1:0),py+5,1,1);
+
+  // Legs
+  ctx.fillStyle='#c8a030';
+  const runOffset=player.onGround&&Math.abs(player.vx)>0.5?[0,2,0,-2][player.frame]:0;
+  if (player.onGround && Math.abs(player.vx)>0.5) {
+    ctx.fillRect(px+1,py+h,5,3+runOffset);
+    ctx.fillRect(px+w-6,py+h,5,3-runOffset);
+  } else if (!player.onGround) {
+    ctx.fillRect(px+1,py+h,5,4);
+    ctx.fillRect(px+w-6,py+h,5,4);
+    // stretched jump pose
+    ctx.fillStyle='#a08020';
+    ctx.fillRect(px-2,py+4,3,6);
+    ctx.fillRect(px+w-1,py+4,3,6);
+  } else {
+    ctx.fillRect(px+1,py+h,5,3);
+    ctx.fillRect(px+w-6,py+h,5,3);
+  }
+}
+
+function drawParticles() {
+  particles.forEach(p=>{
+    ctx.globalAlpha=p.life/p.maxLife;
+    ctx.fillStyle=p.color;
+    ctx.fillRect(Math.floor(p.x),Math.floor(p.y),p.size,p.size);
+  });
+  ctx.globalAlpha=1;
+}
+
+function drawFloatingTexts() {
+  floatingTexts.forEach(f=>{
+    ctx.globalAlpha=f.life/f.maxLife;
+    ctx.fillStyle=f.color;
+    ctx.font='bold 9px "Press Start 2P", monospace';
+    ctx.textAlign='center';
+    ctx.fillText(f.text,f.x,f.y);
+  });
+  ctx.globalAlpha=1;
+  ctx.textAlign='left';
+}
+
+function drawHUD() {
+  // Remaining gems indicator
+  const remaining=gems.filter(g=>!g.collected).length;
+  ctx.font='7px "Press Start 2P", monospace';
+  ctx.fillStyle='#888';
+  ctx.textAlign='right';
+  ctx.fillText('GEMS: '+remaining,W-8,14);
+  ctx.textAlign='left';
+
+  // Level bar progress
+  const total=gems.length;
+  const collected=total-remaining;
+  const barW=100, barH=5;
+  const barX=W-barW-8, barY=18;
+  ctx.fillStyle='#222';
+  ctx.fillRect(barX,barY,barW,barH);
+  ctx.fillStyle='#e8c840';
+  ctx.fillRect(barX,barY,Math.floor(barW*(collected/Math.max(total,1))),barH);
+  ctx.strokeStyle='#444';
+  ctx.lineWidth=1;
+  ctx.strokeRect(barX,barY,barW,barH);
+}
+
+function drawStartScreen() {
+  ctx.fillStyle='rgba(0,0,0,0.82)';
+  ctx.fillRect(0,0,W,H);
+
+  ctx.fillStyle='#e8c840';
+  ctx.font='bold 20px "Press Start 2P", monospace';
+  ctx.textAlign='center';
+  ctx.fillText('PIXEL BOUNCE',W/2,H/2-90);
+
+  ctx.fillStyle='#aaaaaa';
+  ctx.font='7px "Press Start 2P", monospace';
+  ctx.fillText('collect all gems to advance levels',W/2,H/2-55);
+  ctx.fillText('double jump to reach higher platforms',W/2,H/2-38);
+  ctx.fillText('avoid red spikes!',W/2,H/2-22);
+
+  // Gem preview
+  const gemColors=['#e84040','#40c8e8','#e8a840','#c840e8','#40e860'];
+  gemColors.forEach((c,i)=>{
+    ctx.fillStyle=c;
+    const gx=W/2-50+i*22, gy=H/2-5;
+    ctx.fillRect(gx+2,gy,8,12);
+    ctx.fillRect(gx,gy+3,12,6);
+    ctx.fillRect(gx+1,gy+1,10,10);
+  });
+
+  drawPixelButton(W/2-55,H/2+15,110,30,'START GAME');
+  ctx.textAlign='left';
+}
+
+function drawGameoverScreen() {
+  ctx.fillStyle='rgba(0,0,0,0.85)';
+  ctx.fillRect(0,0,W,H);
+
+  ctx.fillStyle='#e84040';
+  ctx.font='bold 18px "Press Start 2P", monospace';
+  ctx.textAlign='center';
+  ctx.fillText('GAME OVER',W/2,H/2-80);
+
+  ctx.fillStyle='#e8c840';
+  ctx.font='10px "Press Start 2P", monospace';
+  ctx.fillText('SCORE: '+score,W/2,H/2-45);
+
+  ctx.fillStyle='#888';
+  ctx.font='8px "Press Start 2P", monospace';
+  ctx.fillText('BEST: '+bestScore,W/2,H/2-25);
+  ctx.fillText('LEVEL REACHED: '+level,W/2,H/2-8);
+
+  drawPixelButton(W/2-60,H/2+10,120,30,'PLAY AGAIN');
+  ctx.textAlign='left';
+}
+
+function drawLevelUpScreen() {
+  ctx.fillStyle='rgba(0,0,0,0.6)';
+  ctx.fillRect(0,0,W,H);
+  ctx.fillStyle='#e8c840';
+  ctx.font='bold 16px "Press Start 2P", monospace';
+  ctx.textAlign='center';
+  ctx.fillText('LEVEL '+(level-1)+' CLEAR!',W/2,H/2-20);
+  ctx.fillStyle='#40c8e8';
+  ctx.font='9px "Press Start 2P", monospace';
+  ctx.fillText('+100 BONUS',W/2,H/2+10);
+  ctx.fillText('LEVEL '+level+' INCOMING...',W/2,H/2+28);
+  ctx.textAlign='left';
+}
+
+function drawPixelButton(x,y,w,h,text) {
+  ctx.fillStyle='#333';
+  ctx.fillRect(x+2,y+2,w,h);
+  ctx.fillStyle='#e8c840';
+  ctx.fillRect(x,y,w,h);
+  ctx.fillStyle='#0a0a0a';
+  ctx.font='8px "Press Start 2P", monospace';
+  ctx.textAlign='center';
+  ctx.fillText(text,x+w/2,y+h/2+3);
+}
+
+canvas.addEventListener('click',e=>{
+  const rect=canvas.getBoundingClientRect();
+  const cx=(e.clientX-rect.left)*(W/rect.width);
+  const cy=(e.clientY-rect.top)*(H/rect.height);
+
+  if (state==='start') {
+    if (cx>W/2-55&&cx<W/2+55&&cy>H/2+15&&cy<H/2+45) {
+      score=0; lives=3; level=1;
+      buildLevel(level); resetPlayer(); updateHUD(); state='playing';
+    }
+  }
+  if (state==='gameover') {
+    if (cx>W/2-60&&cx<W/2+60&&cy>H/2+10&&cy<H/2+40) {
+      score=0; lives=3; level=1;
+      buildLevel(level); resetPlayer(); updateHUD(); state='playing';
+    }
+  }
+});
+
+// Touch controls
+let touchStartX=null;
+canvas.addEventListener('touchstart',e=>{
+  e.preventDefault();
+  const t=e.touches[0];
+  const rect=canvas.getBoundingClientRect();
+  const tx=(t.clientX-rect.left)*(W/rect.width);
+  const ty=(t.clientY-rect.top)*(H/rect.height);
+  touchStartX=tx;
+  if (ty>H*0.6) {
+    if (tx<W/3) { keys['ArrowLeft']=true; keys['ArrowRight']=false; }
+    else if (tx>W*2/3) { keys['ArrowRight']=true; keys['ArrowLeft']=false; }
+    else { keys['Space']=true; }
+  }
+  if (state==='start'||state==='gameover') {
+    if (tx>W/2-60&&tx<W/2+60&&ty>H/2+10&&ty<H/2+45) {
+      score=0; lives=3; level=1;
+      buildLevel(level); resetPlayer(); updateHUD(); state='playing';
+    }
+  }
+},{passive:false});
+canvas.addEventListener('touchend',e=>{
+  e.preventDefault();
+  keys['ArrowLeft']=false; keys['ArrowRight']=false; keys['Space']=false;
+},{passive:false});
+
+function updateHUD() {
+  document.getElementById('scoreVal').textContent=score;
+  document.getElementById('livesVal').textContent='♥'.repeat(Math.max(0,lives));
+  document.getElementById('levelVal').textContent=level;
+  document.getElementById('bestVal').textContent=bestScore;
+}
+
+function draw() {
+  drawBg();
+  getAllPlatforms().forEach(drawPlatform);
+  spikes.forEach(drawSpike);
+  gems.forEach(drawGem);
+  if (state==='playing'||state==='levelup') drawPlayer();
+  drawParticles();
+  drawFloatingTexts();
+  if (state==='playing') drawHUD();
+  if (state==='start') drawStartScreen();
+  if (state==='gameover') drawGameoverScreen();
+  if (state==='levelup') drawLevelUpScreen();
+}
+
+function loop() {
+  update();
+  draw();
+  requestAnimationFrame(loop);
+}
+
+makeBgStars();
+buildLevel(1);
+updateHUD();
+loop();
+</script>
+</body>
+</html>

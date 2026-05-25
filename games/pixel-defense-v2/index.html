@@ -1,0 +1,767 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Pixel Defense V2</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap');
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{
+    background:#0a0a0a;color:#aaa;min-height:100vh;
+    display:flex;flex-direction:column;align-items:center;justify-content:center;
+    font-family:'Press Start 2P', monospace;overflow:hidden;
+  }
+  #title{color:#40ff80;font-size:18px;letter-spacing:2px;margin-bottom:8px;text-shadow:0 0 14px #40ff8080,2px 2px 0 #063}
+  #topbar{display:flex;gap:14px;flex-wrap:wrap;justify-content:center;margin-bottom:8px;font-size:8px}
+  .stat{text-align:center;min-width:72px}
+  .val{display:block;color:#40ff80;font-size:11px;margin-top:4px}
+  #main{display:flex;gap:10px;align-items:flex-start}
+  #gameCanvas{border:2px solid #1a3a1a;box-shadow:0 0 26px #40ff8018;image-rendering:pixelated;display:block;cursor:crosshair}
+  #sidebar{width:150px;font-size:7px}
+  .tower-btn{
+    display:block;width:100%;padding:7px 5px;margin-bottom:7px;
+    background:#111;border:2px solid #333;color:#aaa;cursor:pointer;
+    font-family:'Press Start 2P', monospace;font-size:6px;text-align:left;line-height:1.6;
+  }
+  .tower-btn:hover{border-color:#40ff80;color:#40ff80}
+  .tower-btn.selected{border-color:#ffff40;color:#ffff40;background:#1a1a00}
+  .cost{color:#ffff40}
+  #wavebox,#mapbox{
+    margin-top:8px;padding:6px;border:1px solid #222;font-size:6px;line-height:1.9;color:#777
+  }
+  #sellbtn{
+    display:block;width:100%;padding:6px 4px;margin-top:6px;background:#1a0000;border:2px solid #ff4040;color:#ff6060;
+    cursor:pointer;font-family:'Press Start 2P', monospace;font-size:6px;
+  }
+  #sellbtn:hover{background:#2a0000}
+  #controls{margin-top:8px;font-size:6px;color:#444;line-height:1.9;text-align:center}
+  .action-btn{
+    margin-top:6px;width:100%;padding:6px;background:#001a00;border:1px solid #40ff80;color:#40ff80;
+    font-family:'Press Start 2P', monospace;font-size:6px;cursor:pointer;
+  }
+</style>
+</head>
+<body>
+<div id="title">PIXEL DEFENSE V2</div>
+
+<div id="topbar">
+  <div class="stat">GOLD<span class="val" id="goldVal">200</span></div>
+  <div class="stat">LIVES<span class="val" id="livesVal">20</span></div>
+  <div class="stat">MAP<span class="val" id="mapVal">1/4</span></div>
+  <div class="stat">WAVE<span class="val" id="waveVal">1/5</span></div>
+  <div class="stat">SCORE<span class="val" id="scoreVal">0</span></div>
+  <div class="stat">KILLS<span class="val" id="killVal">0</span></div>
+</div>
+
+<div id="main">
+  <canvas id="gameCanvas" width="400" height="400"></canvas>
+  <div id="sidebar">
+    TOWERS:
+    <button class="tower-btn selected" onclick="selectTower(0)">
+      🟩 BASIC<br><span class="cost">50g</span><br>DMG: 1 FAST
+    </button>
+    <button class="tower-btn" onclick="selectTower(1)">
+      🟦 SNIPER<br><span class="cost">90g</span><br>DMG: 5 LONG
+    </button>
+    <button class="tower-btn" onclick="selectTower(2)">
+      🟥 BOMB<br><span class="cost">120g</span><br>DMG: 3 AOE
+    </button>
+    <button class="tower-btn" onclick="selectTower(3)">
+      🟨 SLOW<br><span class="cost">80g</span><br>SLOW + CHIP
+    </button>
+
+    <button id="sellbtn" onclick="sellSelected()">SELL TOWER<br>(50% REFUND)</button>
+
+    <div id="mapbox">
+      CURRENT MAP:<br>
+      <span id="mapName" style="color:#40ff80">CLASSIC SPIRAL</span><br><br>
+      MAP RULE:<br>
+      <span style="color:#ffff40">5 WAVES PER MAP</span><br>
+      THEN NEXT MAP
+    </div>
+
+    <div id="wavebox">
+      NEXT WAVE:<br>
+      <span id="waveDesc">5 basic</span><br>
+      <button class="action-btn" onclick="startWave()">▶ START WAVE</button>
+      <button class="action-btn" onclick="startOver()">↺ RESET RUN</button>
+    </div>
+  </div>
+</div>
+
+<div id="controls">
+  CLICK EMPTY TILE TO PLACE TOWER &nbsp;|&nbsp; CLICK TOWER TO SELECT &nbsp;|&nbsp;
+  MAP CHANGES ONLY AFTER 5 WAVES
+</div>
+
+<script>
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d');
+const TS = 40, COLS = 10, ROWS = 10;
+const W = COLS * TS, H = ROWS * TS;
+
+const MAPS = [
+  {
+    name:'Classic Spiral',
+    path:[[0,4],[1,4],[2,4],[2,3],[2,2],[3,2],[4,2],[4,3],[4,4],[4,5],[4,6],[5,6],[6,6],[6,5],[6,4],[6,3],[6,2],[7,2],[8,2],[8,3],[8,4],[8,5],[8,6],[8,7],[8,8],[7,8],[6,8],[5,8],[4,8],[3,8],[2,8],[2,7],[2,6],[1,6],[0,6]]
+  },
+  {
+    name:'Zig Zag',
+    path:[[0,1],[1,1],[2,1],[3,1],[4,1],[5,1],[6,1],[7,1],[8,1],[9,1],[9,2],[9,3],[8,3],[7,3],[6,3],[5,3],[4,3],[3,3],[2,3],[1,3],[0,3],[0,4],[0,5],[1,5],[2,5],[3,5],[4,5],[5,5],[6,5],[7,5],[8,5],[9,5],[9,6],[9,7],[8,7],[7,7],[6,7],[5,7],[4,7],[3,7],[2,7],[1,7],[0,7],[0,8]]
+  },
+  {
+    name:'Snake Run',
+    path:[[0,2],[1,2],[2,2],[3,2],[4,2],[5,2],[6,2],[7,2],[8,2],[9,2],[9,4],[8,4],[7,4],[6,4],[5,4],[4,4],[3,4],[2,4],[1,4],[0,4],[0,6],[1,6],[2,6],[3,6],[4,6],[5,6],[6,6],[7,6],[8,6],[9,6],[9,8],[8,8],[7,8],[6,8],[5,8],[4,8],[3,8],[2,8],[1,8],[0,8]]
+  },
+  {
+    name:'Corner Trap',
+    path:[[0,0],[1,0],[2,0],[3,0],[4,0],[5,0],[5,1],[5,2],[5,3],[4,3],[3,3],[2,3],[1,3],[1,4],[1,5],[2,5],[3,5],[4,5],[5,5],[6,5],[7,5],[8,5],[8,6],[8,7],[7,7],[6,7],[5,7],[4,7],[3,7],[2,7],[2,8],[2,9]]
+  }
+];
+
+const WAVES_PER_MAP = 5;
+
+const TOWER_TYPES = [
+  {name:'Basic', color:'#40ff80', cost:50, dmg:1, range:2.5, fireRate:18, projColor:'#80ff80', projSpd:5, aoe:0, slow:0},
+  {name:'Sniper', color:'#4080ff', cost:90, dmg:5, range:5.2, fireRate:55, projColor:'#80c0ff', projSpd:9, aoe:0, slow:0},
+  {name:'Bomb', color:'#ff4040', cost:120, dmg:3, range:2.4, fireRate:48, projColor:'#ff8040', projSpd:4, aoe:1.35, slow:0},
+  {name:'Slow', color:'#ffff40', cost:80, dmg:0.7, range:2.8, fireRate:22, projColor:'#ffff80', projSpd:4, aoe:0, slow:0.45},
+];
+
+const ENEMY_COLORS = {basic:'#e04040', fast:'#e0a040', tank:'#4080e0', boss:'#e040e0'};
+
+let state = 'prep'; // prep, playing, mapclear, gameover, win
+let gold = 200, lives = 20, score = 0, kills = 0;
+let currentMapIndex = 0;
+let waveInMap = 0; // 0..WAVES_PER_MAP
+let globalWave = 0;
+let towers = [], enemies = [], projectiles = [], particles = [], floatingTexts = [];
+let selectedTowerType = 0, selectedTower = null;
+let waveActive = false, spawnQueue = [], spawnTimer = 0, frameCount = 0;
+let mapTransitionTimer = 0;
+let mouse = {x:0,y:0,inside:false};
+
+let currentPath = [];
+let currentPathSet = new Set();
+
+function setMap(index){
+  currentMapIndex = index;
+  currentPath = MAPS[currentMapIndex].path;
+  currentPathSet = new Set(currentPath.map(([c,r]) => `${r},${c}`));
+  document.getElementById('mapName').textContent = MAPS[currentMapIndex].name.toUpperCase();
+  updateHUD();
+}
+
+function getWaveConfig(mapIndex, waveNum){
+  // waveNum is 1..5 within current map
+  const mapScale = mapIndex * 0.35;
+  const waveScale = (waveNum - 1) * 0.3;
+
+  if(waveNum === 1){
+    return [{type:'basic', count:6 + mapIndex, hp:3 + mapIndex, spd:1 + mapScale*0.2, gold:10}];
+  }
+  if(waveNum === 2){
+    return [
+      {type:'basic', count:8 + mapIndex, hp:4 + mapIndex, spd:1.1 + mapScale*0.2, gold:12},
+      {type:'fast', count:3 + Math.floor(mapIndex/2), hp:2 + mapIndex, spd:1.9 + mapScale*0.3, gold:14}
+    ];
+  }
+  if(waveNum === 3){
+    return [
+      {type:'basic', count:10 + mapIndex, hp:5 + mapIndex, spd:1.15 + mapScale*0.2, gold:12},
+      {type:'fast', count:5 + mapIndex, hp:3 + mapIndex, spd:2.1 + mapScale*0.3, gold:16}
+    ];
+  }
+  if(waveNum === 4){
+    return [
+      {type:'basic', count:8 + mapIndex, hp:7 + mapIndex*2, spd:1.2 + mapScale*0.2, gold:14},
+      {type:'tank', count:3 + Math.floor(mapIndex/2), hp:18 + mapIndex*6, spd:0.65 + mapScale*0.1, gold:28}
+    ];
+  }
+  return [
+    {type:'tank', count:4 + Math.floor(mapIndex/2), hp:24 + mapIndex*8, spd:0.75 + mapScale*0.1, gold:32},
+    {type:'boss', count:1, hp:80 + mapIndex*30, spd:0.85 + mapScale*0.05, gold:120 + mapIndex*25}
+  ];
+}
+
+function describeWave(cfg){
+  return cfg.map(g => `${g.count} ${g.type}`).join(', ');
+}
+
+function selectTower(i){
+  selectedTowerType = i;
+  selectedTower = null;
+  document.querySelectorAll('.tower-btn').forEach((b,j) => b.classList.toggle('selected', i===j));
+}
+
+function buildSpawnQueue(cfg){
+  const q = [];
+  let offset = 0;
+  cfg.forEach(group => {
+    for(let i=0;i<group.count;i++){
+      q.push({...group, delay: offset + i*34});
+    }
+    offset += group.count * 12;
+  });
+  return q.sort((a,b) => a.delay - b.delay);
+}
+
+function startWave(){
+  if(waveActive || state === 'gameover' || state === 'win' || state === 'mapclear') return;
+
+  waveInMap++;
+  globalWave++;
+
+  const cfg = getWaveConfig(currentMapIndex, waveInMap);
+  spawnQueue = buildSpawnQueue(cfg);
+  spawnTimer = 0;
+  waveActive = true;
+  state = 'playing';
+  updateHUD();
+  updateWaveDesc();
+}
+
+function updateWaveDesc(){
+  if(waveInMap >= WAVES_PER_MAP){
+    document.getElementById('waveDesc').textContent = 'MAP COMPLETE AFTER THIS WAVE';
+    return;
+  }
+  const nextWave = waveInMap + 1;
+  const cfg = getWaveConfig(currentMapIndex, nextWave);
+  document.getElementById('waveDesc').textContent = describeWave(cfg);
+}
+
+function spawnEnemy(cfg){
+  const [sc,sr] = currentPath[0];
+  enemies.push({
+    x: sc*TS + TS/2,
+    y: sr*TS + TS/2,
+    pathIdx: 0,
+    hp: cfg.hp,
+    maxHp: cfg.hp,
+    spd: cfg.spd,
+    baseSpd: cfg.spd,
+    goldVal: cfg.gold,
+    type: cfg.type,
+    color: ENEMY_COLORS[cfg.type] || '#e04040',
+    slowTimer: 0,
+    dead: false,
+    size: cfg.type==='boss' ? 18 : cfg.type==='tank' ? 14 : 10
+  });
+}
+
+function spawnParticles(x,y,color,n=8,spd=2.6){
+  for(let i=0;i<n;i++){
+    const a=(Math.PI*2/n)*i+Math.random()*0.5;
+    particles.push({x,y,vx:Math.cos(a)*spd*(0.5+Math.random()),vy:Math.sin(a)*spd*(0.5+Math.random()),life:26,maxLife:26,color,size:3});
+  }
+}
+function spawnFloat(x,y,text,color='#ffff40'){
+  floatingTexts.push({x,y,text,color,life:50,maxLife:50,vy:-1.1});
+}
+
+canvas.addEventListener('mousemove', e => {
+  const r = canvas.getBoundingClientRect();
+  mouse.x = (e.clientX-r.left) * (W/r.width);
+  mouse.y = (e.clientY-r.top) * (H/r.height);
+  mouse.inside = true;
+});
+canvas.addEventListener('mouseleave', () => mouse.inside = false);
+
+canvas.addEventListener('click', e => {
+  if(state === 'gameover' || state === 'win') return;
+
+  const r = canvas.getBoundingClientRect();
+  const mx = (e.clientX-r.left) * (W/r.width);
+  const my = (e.clientY-r.top) * (H/r.height);
+  const col = Math.floor(mx/TS), row = Math.floor(my/TS);
+
+  const existing = towers.find(t => t.col === col && t.row === row);
+  if(existing){
+    selectedTower = existing;
+    return;
+  }
+  selectedTower = null;
+
+  if(currentPathSet.has(`${row},${col}`)) return;
+  if(towers.find(t => t.col===col && t.row===row)) return;
+
+  const type = TOWER_TYPES[selectedTowerType];
+  if(gold < type.cost){
+    spawnFloat(mx,my,'NO GOLD','#ff4040');
+    return;
+  }
+
+  gold -= type.cost;
+  towers.push({
+    col,row,x:col*TS+TS/2,y:row*TS+TS/2,
+    type:selectedTowerType,...type,fireTimer:0,level:1
+  });
+  updateHUD();
+});
+
+function sellSelected(){
+  if(!selectedTower) return;
+  gold += Math.floor(selectedTower.cost / 2);
+  towers = towers.filter(t => t !== selectedTower);
+  selectedTower = null;
+  updateHUD();
+}
+
+function clearForNextMap(){
+  towers = [];
+  enemies = [];
+  projectiles = [];
+  particles = [];
+  floatingTexts = [];
+  selectedTower = null;
+  waveActive = false;
+  spawnQueue = [];
+  spawnTimer = 0;
+  waveInMap = 0;
+  gold = 200 + currentMapIndex * 40; // fresh budget every map
+}
+
+function advanceToNextMap(){
+  if(currentMapIndex >= MAPS.length - 1){
+    state = 'win';
+    updateHUD();
+    return;
+  }
+  currentMapIndex++;
+  clearForNextMap();
+  setMap(currentMapIndex);
+  state = 'prep';
+  updateWaveDesc();
+  spawnFloat(W/2, H/2, 'NEW MAP!', '#40ff80');
+}
+
+function startOver(){
+  gold = 200;
+  lives = 20;
+  score = 0;
+  kills = 0;
+  currentMapIndex = 0;
+  waveInMap = 0;
+  globalWave = 0;
+  towers = [];
+  enemies = [];
+  projectiles = [];
+  particles = [];
+  floatingTexts = [];
+  selectedTower = null;
+  selectedTowerType = 0;
+  waveActive = false;
+  spawnQueue = [];
+  spawnTimer = 0;
+  state = 'prep';
+  document.querySelectorAll('.tower-btn').forEach((b,j)=>b.classList.toggle('selected', j===0));
+  setMap(0);
+  updateWaveDesc();
+  updateHUD();
+}
+
+function updateHUD(){
+  document.getElementById('goldVal').textContent = Math.floor(gold);
+  document.getElementById('livesVal').textContent = lives;
+  document.getElementById('mapVal').textContent = `${currentMapIndex+1}/${MAPS.length}`;
+  document.getElementById('waveVal').textContent = `${Math.min(waveInMap+1, WAVES_PER_MAP)}/${WAVES_PER_MAP}`;
+  document.getElementById('scoreVal').textContent = score;
+  document.getElementById('killVal').textContent = kills;
+}
+
+function update(){
+  frameCount++;
+
+  if(state === 'mapclear'){
+    mapTransitionTimer--;
+    if(mapTransitionTimer <= 0){
+      advanceToNextMap();
+    }
+    updateParticlesAndTexts();
+    return;
+  }
+
+  if(state !== 'playing') {
+    updateParticlesAndTexts();
+    return;
+  }
+
+  if(waveActive && spawnQueue.length > 0){
+    spawnTimer++;
+    while(spawnQueue.length > 0 && spawnTimer >= spawnQueue[0].delay){
+      spawnEnemy(spawnQueue.shift());
+    }
+  }
+
+  // Enemies
+  enemies.forEach(e => {
+    if(e.slowTimer > 0){
+      e.slowTimer--;
+      e.spd = e.baseSpd * 0.55;
+    } else {
+      e.spd = e.baseSpd;
+    }
+
+    if(e.pathIdx >= currentPath.length - 1){
+      lives -= e.type === 'boss' ? 5 : 1;
+      e.dead = true;
+      spawnParticles(e.x,e.y,'#ff0000',8,3);
+      if(lives <= 0) state = 'gameover';
+      updateHUD();
+      return;
+    }
+
+    const [tc,tr] = currentPath[e.pathIdx + 1];
+    const tx = tc*TS + TS/2, ty = tr*TS + TS/2;
+    const dx = tx - e.x, dy = ty - e.y;
+    const dist = Math.hypot(dx,dy);
+
+    if(dist <= e.spd){
+      e.x = tx; e.y = ty; e.pathIdx++;
+    } else {
+      e.x += dx / dist * e.spd;
+      e.y += dy / dist * e.spd;
+    }
+  });
+  enemies = enemies.filter(e => !e.dead);
+
+  // Towers
+  towers.forEach(t => {
+    t.fireTimer--;
+    if(t.fireTimer > 0) return;
+
+    const range = t.range * TS;
+    let target = null, minDist = Infinity;
+
+    enemies.forEach(e => {
+      const d = Math.hypot(e.x - t.x, e.y - t.y);
+      if(d <= range && d < minDist){
+        minDist = d;
+        target = e;
+      }
+    });
+
+    if(target){
+      t.fireTimer = t.fireRate;
+      const ang = Math.atan2(target.y - t.y, target.x - t.x);
+      projectiles.push({
+        x:t.x, y:t.y,
+        vx:Math.cos(ang)*t.projSpd, vy:Math.sin(ang)*t.projSpd,
+        dmg:t.dmg, color:t.projColor, aoe:t.aoe, slow:t.slow,
+        life:90, size:t.aoe>0 ? 6 : 4
+      });
+    }
+  });
+
+  // Projectiles
+  projectiles = projectiles.filter(p => {
+    p.x += p.vx; p.y += p.vy; p.life--;
+    if(p.life <= 0) return false;
+
+    for(let i = enemies.length - 1; i >= 0; i--){
+      const e = enemies[i];
+      const d = Math.hypot(e.x - p.x, e.y - p.y);
+      if(d < e.size + p.size/2){
+        if(p.aoe > 0){
+          enemies.forEach(e2 => {
+            const d2 = Math.hypot(e2.x - p.x, e2.y - p.y);
+            if(d2 < p.aoe * TS){
+              e2.hp -= p.dmg;
+              spawnParticles(e2.x,e2.y,'#ff8040',4,2);
+            }
+          });
+          spawnParticles(p.x,p.y,'#ff6020',12,4);
+        } else {
+          e.hp -= p.dmg;
+          if(p.slow > 0) e.slowTimer = 40;
+          spawnParticles(p.x,p.y,p.color,4,2);
+        }
+
+        enemies.forEach(e2 => {
+          if(e2.hp <= 0 && !e2.dead){
+            e2.dead = true;
+            gold += e2.goldVal;
+            score += e2.goldVal * 5;
+            kills++;
+            spawnParticles(e2.x,e2.y,e2.color,12,4);
+            spawnFloat(e2.x,e2.y,`+${e2.goldVal}g`,'#ffff40');
+          }
+        });
+
+        updateHUD();
+        return false;
+      }
+    }
+
+    return p.x > -10 && p.x < W+10 && p.y > -10 && p.y < H+10;
+  });
+
+  enemies = enemies.filter(e => !e.dead);
+
+  // Wave clear
+  if(waveActive && spawnQueue.length === 0 && enemies.length === 0){
+    waveActive = false;
+
+    const clearBonus = 40 + waveInMap * 15 + currentMapIndex * 10;
+    gold += clearBonus;
+    score += clearBonus * 2;
+    spawnFloat(W/2,H/2,`WAVE CLEAR +${clearBonus}g`,'#40ff80');
+
+    if(waveInMap >= WAVES_PER_MAP){
+      state = 'mapclear';
+      mapTransitionTimer = 140;
+      spawnFloat(W/2,H/2-18,'MAP COMPLETE!','#ffff40');
+    } else {
+      state = 'prep';
+    }
+
+    updateWaveDesc();
+    updateHUD();
+  }
+
+  updateParticlesAndTexts();
+}
+
+function updateParticlesAndTexts(){
+  particles = particles.filter(p => p.life > 0);
+  particles.forEach(p => {
+    p.x += p.vx; p.y += p.vy; p.vy += 0.1; p.life--;
+  });
+  floatingTexts.forEach(f => { f.y += f.vy; f.life--; });
+  floatingTexts = floatingTexts.filter(f => f.life > 0);
+}
+
+function drawGrid(){
+  for(let r=0;r<ROWS;r++){
+    for(let c=0;c<COLS;c++){
+      const isPath = currentPathSet.has(`${r},${c}`);
+      ctx.fillStyle = isPath ? '#2a1e0a' : '#0a140a';
+      ctx.fillRect(c*TS,r*TS,TS,TS);
+
+      if(!isPath){
+        ctx.fillStyle = '#0c180c';
+        ctx.fillRect(c*TS+1,r*TS+1,TS-2,TS-2);
+        if((c+r)%3===0){ ctx.fillStyle='#0d1e0d'; ctx.fillRect(c*TS+4,r*TS+4,4,4); }
+      } else {
+        ctx.fillStyle = '#3a2810';
+        ctx.fillRect(c*TS+2,r*TS+2,TS-4,TS-4);
+        if((c+r)%2===0){ ctx.fillStyle='#2a1e08'; ctx.fillRect(c*TS+8,r*TS+8,6,6); }
+      }
+
+      ctx.strokeStyle = '#0f1f0f';
+      ctx.lineWidth = 0.5;
+      ctx.strokeRect(c*TS,r*TS,TS,TS);
+    }
+  }
+
+  for(let i=1;i<currentPath.length-1;i+=3){
+    const [c,r] = currentPath[i];
+    const [nc,nr] = currentPath[i+1] || currentPath[i];
+    const arrow = nc>c ? '→' : nc<c ? '←' : nr>r ? '↓' : '↑';
+    ctx.fillStyle='#5a3a10';
+    ctx.font='8px monospace';
+    ctx.textAlign='center';
+    ctx.fillText(arrow, c*TS+TS/2, r*TS+TS/2+3);
+  }
+  ctx.textAlign='left';
+
+  const [sc,sr] = currentPath[0];
+  const [ec,er] = currentPath[currentPath.length-1];
+
+  ctx.fillStyle='#40ff40';
+  ctx.font='7px "Press Start 2P", monospace';
+  ctx.textAlign='center';
+  ctx.fillText('IN', sc*TS+TS/2, sr*TS+TS/2+3);
+  ctx.fillStyle='#ff4040';
+  ctx.fillText('OUT', ec*TS+TS/2, er*TS+TS/2+3);
+  ctx.textAlign='left';
+}
+
+function drawTower(t){
+  const x=t.col*TS,y=t.row*TS;
+  const sel = selectedTower === t;
+
+  ctx.fillStyle='#222';
+  ctx.fillRect(x+4,y+4,TS-8,TS-8);
+  ctx.fillStyle=t.color;
+  ctx.fillRect(x+6,y+6,TS-12,TS-12);
+
+  ctx.fillStyle='rgba(255,255,255,0.18)';
+  ctx.fillRect(x+8,y+8,TS-16,6);
+
+  ctx.fillStyle=t.color;
+  ctx.fillRect(x+TS/2-2,y+4,4,10);
+
+  if(sel){
+    ctx.strokeStyle='#ffff40'; ctx.lineWidth=2;
+    ctx.strokeRect(x+2,y+2,TS-4,TS-4);
+    ctx.strokeStyle='#ffff4033'; ctx.lineWidth=1;
+    ctx.beginPath(); ctx.arc(t.x,t.y,t.range*TS,0,Math.PI*2); ctx.stroke();
+  }
+
+  ctx.fillStyle='#fff';
+  ctx.font='5px "Press Start 2P", monospace';
+  ctx.textAlign='center';
+  ctx.fillText('L1', t.x, y+TS-3);
+  ctx.textAlign='left';
+}
+
+function drawEnemy(e){
+  const ex=Math.floor(e.x), ey=Math.floor(e.y), s=e.size;
+  const slow=e.slowTimer>0;
+
+  ctx.fillStyle = slow ? '#8080ff' : e.color;
+  ctx.fillRect(ex-s,ey-s,s*2,s*2);
+  ctx.fillStyle='rgba(255,255,255,0.18)';
+  ctx.fillRect(ex-s+2,ey-s+2,s-2,4);
+
+  ctx.fillStyle='#fff';
+  ctx.fillRect(ex-3,ey-3,3,3);
+  ctx.fillRect(ex+1,ey-3,3,3);
+  ctx.fillStyle='#000';
+  ctx.fillRect(ex-2,ey-2,2,2);
+  ctx.fillRect(ex+2,ey-2,2,2);
+
+  const bw = s*2+4;
+  ctx.fillStyle='#300';
+  ctx.fillRect(ex-bw/2,ey-s-8,bw,4);
+  ctx.fillStyle='#f00';
+  ctx.fillRect(ex-bw/2,ey-s-8,bw*Math.max(0,e.hp/e.maxHp),4);
+
+  if(e.type==='boss'){
+    ctx.strokeStyle='#ff00ff';
+    ctx.strokeRect(ex-s-2,ey-s-2,s*2+4,s*2+4);
+  }
+}
+
+function drawProjectile(p){
+  ctx.fillStyle=p.color;
+  ctx.beginPath();
+  ctx.arc(p.x,p.y,p.size/2,0,Math.PI*2);
+  ctx.fill();
+  ctx.fillStyle='rgba(255,255,255,0.45)';
+  ctx.beginPath();
+  ctx.arc(p.x-1,p.y-1,p.size/4,0,Math.PI*2);
+  ctx.fill();
+}
+
+function drawParticles(){
+  particles.forEach(p => {
+    ctx.globalAlpha = p.life/p.maxLife;
+    ctx.fillStyle = p.color;
+    ctx.fillRect(Math.floor(p.x),Math.floor(p.y),p.size,p.size);
+  });
+  ctx.globalAlpha = 1;
+}
+
+function drawFloatingTexts(){
+  floatingTexts.forEach(f => {
+    ctx.globalAlpha = f.life/f.maxLife;
+    ctx.fillStyle = f.color;
+    ctx.font='7px "Press Start 2P", monospace';
+    ctx.textAlign='center';
+    ctx.fillText(f.text, f.x, f.y);
+  });
+  ctx.globalAlpha = 1;
+  ctx.textAlign='left';
+}
+
+function drawHoverPreview(){
+  if(!(state==='prep' || state==='playing') || selectedTower || !mouse.inside) return;
+
+  const col=Math.floor(mouse.x/TS), row=Math.floor(mouse.y/TS);
+  if(col<0||col>=COLS||row<0||row>=ROWS) return;
+
+  const valid = !currentPathSet.has(`${row},${col}`) && !towers.find(t=>t.col===col&&t.row===row);
+  const type = TOWER_TYPES[selectedTowerType];
+
+  ctx.fillStyle = valid ? type.color+'22' : '#ff404022';
+  ctx.fillRect(col*TS,row*TS,TS,TS);
+
+  ctx.strokeStyle = valid ? type.color : '#ff4040';
+  ctx.lineWidth = 2;
+  ctx.strokeRect(col*TS+2,row*TS+2,TS-4,TS-4);
+
+  if(valid){
+    ctx.strokeStyle = type.color+'55';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.arc(col*TS+TS/2,row*TS+TS/2,type.range*TS,0,Math.PI*2);
+    ctx.stroke();
+  }
+}
+
+function drawOverlay(){
+  if(state === 'prep'){
+    ctx.fillStyle='rgba(0,0,0,0.28)';
+    ctx.fillRect(0,0,W,H);
+    ctx.fillStyle='#40ff80';
+    ctx.font='10px "Press Start 2P", monospace';
+    ctx.textAlign='center';
+    ctx.fillText(`MAP ${currentMapIndex+1} - WAVE ${waveInMap+1}`, W/2, H/2-10);
+    ctx.fillStyle='#ffff40';
+    ctx.font='7px "Press Start 2P", monospace';
+    ctx.fillText('PRESS START WAVE', W/2, H/2+12);
+    ctx.textAlign='left';
+  }
+
+  if(state === 'mapclear'){
+    ctx.fillStyle='rgba(0,0,0,0.45)';
+    ctx.fillRect(0,0,W,H);
+    ctx.fillStyle='#ffff40';
+    ctx.font='10px "Press Start 2P", monospace';
+    ctx.textAlign='center';
+    ctx.fillText('MAP COMPLETE!', W/2, H/2-8);
+    ctx.fillStyle='#40ff80';
+    ctx.font='7px "Press Start 2P", monospace';
+    ctx.fillText('LOADING NEXT MAP...', W/2, H/2+14);
+    ctx.textAlign='left';
+  }
+
+  if(state === 'gameover' || state === 'win'){
+    ctx.fillStyle='rgba(0,0,0,0.82)';
+    ctx.fillRect(0,0,W,H);
+    ctx.fillStyle = state === 'win' ? '#40ff80' : '#ff4040';
+    ctx.font='bold 14px "Press Start 2P", monospace';
+    ctx.textAlign='center';
+    ctx.fillText(state === 'win' ? 'YOU WIN!' : 'GAME OVER', W/2, H/2-18);
+    ctx.fillStyle='#fff';
+    ctx.font='7px "Press Start 2P", monospace';
+    ctx.fillText(`FINAL SCORE ${score}`, W/2, H/2+8);
+    ctx.fillText('CLICK RESET RUN', W/2, H/2+26);
+    ctx.textAlign='left';
+  }
+}
+
+function draw(){
+  ctx.clearRect(0,0,W,H);
+  drawGrid();
+  towers.forEach(drawTower);
+  enemies.forEach(drawEnemy);
+  projectiles.forEach(drawProjectile);
+  drawHoverPreview();
+  drawParticles();
+  drawFloatingTexts();
+  drawOverlay();
+}
+
+function loop(){
+  update();
+  draw();
+  requestAnimationFrame(loop);
+}
+
+setMap(0);
+updateWaveDesc();
+updateHUD();
+loop();
+
+window.selectTower = selectTower;
+window.startWave = startWave;
+window.sellSelected = sellSelected;
+window.startOver = startOver;
+</script>
+</body>
+</html>

@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Arcade Hub V3 - 2D Game Portal</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&family=Rajdhani:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+  <div class="bg-grid"></div>
+
+  <header>
+    <div class="container header-inner">
+      <div class="logo">ARCADE HUB V3</div>
+      <nav class="nav">
+        <a href="#home">Home</a>
+        <a href="#recent">Recent</a>
+        <a href="#library">Library</a>
+        <a href="#about">About</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="container">
+    <section class="hero" id="home">
+      <div class="hero-grid">
+        <div class="hero-card">
+          <div class="hero-badge">⚡ Clean File Structure + Untouched Game Code</div>
+          <h1>YOUR <span class="grad">2D GAME PORTAL</span> DONE RIGHT</h1>
+          <p>
+            Proper folder structure. Separate HTML, CSS, and JS. Games isolated in their own folders so the portal is clean and the game files stay untouched.
+          </p>
+          <div class="hero-actions">
+            <button class="btn btn-primary" id="playFeaturedBtn">Play Featured Game</button>
+            <a href="#library" class="btn btn-secondary">Browse Library</a>
+          </div>
+        </div>
+
+        <aside class="panel">
+          <div class="panel-title">FEATURED GAME</div>
+          <div class="featured-card">
+            <div class="featured-thumb" id="featuredThumb"></div>
+            <div class="featured-body">
+              <div class="featured-title" id="featuredTitle"></div>
+              <div class="featured-desc" id="featuredDesc"></div>
+              <button class="btn btn-primary" id="featuredPlayBtn" style="width:100%;">Launch Now</button>
+            </div>
+          </div>
+
+          <div class="mini-list" id="quickLaunchList"></div>
+        </aside>
+      </div>
+    </section>
+
+    <section class="controls">
+      <div class="search-wrap">
+        <div class="search-box">
+          <span class="search-icon">⌕</span>
+          <input type="text" id="searchInput" placeholder="Search by title, category, or description..." />
+        </div>
+
+        <div class="categories" id="categoryBar">
+          <button class="cat-btn active" data-category="all">All</button>
+          <button class="cat-btn" data-category="favorites">Favorites</button>
+          <button class="cat-btn" data-category="arcade">Arcade</button>
+          <button class="cat-btn" data-category="platformer">Platformer</button>
+          <button class="cat-btn" data-category="action">Action</button>
+          <button class="cat-btn" data-category="survival">Survival</button>
+        </div>
+      </div>
+
+      <div class="stats-wrap">
+        <div class="panel-title" style="margin-bottom:12px;">PORTAL STATS</div>
+        <div class="stats-grid">
+          <div class="stat-card">
+            <div class="stat-label">TOTAL GAMES</div>
+            <div class="stat-value" id="totalGamesStat">0</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-label">FAVORITES</div>
+            <div class="stat-value" id="favoritesStat">0</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-label">RECENT</div>
+            <div class="stat-value" id="recentStat">0</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="recent">
+      <div class="section-head">
+        <div>
+          <div class="section-title">RECENTLY PLAYED</div>
+          <div class="section-sub">Saved in your browser locally</div>
+        </div>
+      </div>
+      <div class="recent-row" id="recentRow"></div>
+    </section>
+
+    <section class="section" id="library">
+      <div class="section-head">
+        <div>
+          <div class="section-title">GAME LIBRARY</div>
+          <div class="section-sub">Clean structure + safe launcher + untouched game internals</div>
+        </div>
+      </div>
+      <div class="games-grid" id="gamesGrid"></div>
+    </section>
+  </main>
+
+  <footer id="about">
+    <div class="container">
+      Arcade Hub V3 © 2026 • Separate files + isolated games folder structure
+    </div>
+  </footer>
+
+  <div class="overlay" id="detailsOverlay">
+    <div class="details-modal">
+      <div class="details-head">
+        <div class="details-title" id="detailsTitle">Game Details</div>
+        <button class="close-x" id="detailsCloseBtn">✕</button>
+      </div>
+      <div class="details-body">
+        <div class="details-thumb" id="detailsThumb"></div>
+
+        <div class="detail-grid">
+          <div class="detail-box">
+            <div class="detail-label">CATEGORY</div>
+            <div class="detail-value" id="detailsCategory"></div>
+          </div>
+          <div class="detail-box">
+            <div class="detail-label">RATING</div>
+            <div class="detail-value" id="detailsRating"></div>
+          </div>
+          <div class="detail-box">
+            <div class="detail-label">FILE</div>
+            <div class="detail-value" id="detailsFile"></div>
+          </div>
+          <div class="detail-box">
+            <div class="detail-label">STATUS</div>
+            <div class="detail-value">Playable (unchanged)</div>
+          </div>
+        </div>
+
+        <div class="details-text" id="detailsDescription"></div>
+
+        <div class="detail-box">
+          <div class="detail-label">CONTROLS</div>
+          <div class="detail-value" id="detailsControls"></div>
+        </div>
+
+        <div class="details-actions">
+          <button class="btn btn-primary" id="detailsPlayBtn">Play This Game</button>
+          <button class="btn btn-secondary" id="detailsFavBtn">Toggle Favorite</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="game-overlay" id="gameOverlay">
+    <div class="game-modal">
+      <div class="game-modal-head">
+        <div class="game-head-left">
+          <div class="game-head-icon" id="gameHeadIcon">🎮</div>
+          <div class="game-head-title" id="gameHeadTitle">Game Title</div>
+        </div>
+
+        <div class="game-head-actions">
+          <button class="tool-btn" id="newTabBtn">Open in New Tab</button>
+          <button class="tool-btn" id="fullscreenBtn">Fullscreen</button>
+          <button class="tool-btn close" id="closeGameBtn">Close</button>
+        </div>
+      </div>
+
+      <div class="game-frame-wrap">
+        <div class="loading-screen" id="loadingScreen">
+          <div class="spinner"></div>
+          <div class="loading-text">Loading game...</div>
+        </div>
+        <iframe id="gameFrame" title="Game Frame" allowfullscreen></iframe>
+      </div>
+
+      <div class="game-modal-foot">
+        <div class="controls-hint" id="gameControlsHint">Controls info</div>
+        <div class="foot-note">Press <strong>ESC</strong> to close the launcher</div>
+      </div>
+    </div>
+  </div>
+
+  <script src="js/script.js"></script>
+</body>
+</html>
